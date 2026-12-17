@@ -116,17 +116,36 @@ fun bathDeviceNumber(deviceName: String): Int? =
 
 /**
  * The server has no floor field. For this school's bath houses the leading digit of the
- * device number is the floor (1-99 = 1层, 2xx = 2层, 4xx = 4层...). This is a site convention,
- * so callers should keep the flat list available as the source of truth.
+ * device number is the floor (1-99 = 1层, 2xx = 2层, 401号 = 4层, 101号 = 1层).
+ * Stray numbers such as 897号, 912号, 931号, 969号, 761号 are NOT real floors;
+ * floors() below filters them out by checking the canonical room numbering.
  */
 fun bathFloorOf(deviceName: String): Int? {
     val number = bathDeviceNumber(deviceName) ?: return null
     if (number < 100) return 1
-    return number.toString().firstOrNull()?.digitToIntOrNull()
+    return number / 100
 }
 
-fun BathRank.floors(): List<Int> =
-    devices.mapNotNull { bathFloorOf(it.deviceName) }.distinct().sorted()
+/**
+ * A floor is real only when it contains at least one canonical room numbered
+ * `floor*100 + 1..9` (e.g. 401号..409号 for 4层, 101号 for 1层). This removes stray
+ * devices with out-of-range prefixes (897号/931号/969号/999号/761号/716号) without
+ * hardcoding the building's maximum floor.
+ */
+private fun isCanonicalFloorDevice(deviceName: String): Boolean {
+    val number = bathDeviceNumber(deviceName) ?: return false
+    if (number < 100) return true
+    return number % 100 in 1..9
+}
+
+fun BathRank.floors(): List<Int> {
+    val all = devices.mapNotNull { bathFloorOf(it.deviceName) }.distinct().sorted()
+    val canonical = devices
+        .filter { isCanonicalFloorDevice(it.deviceName) }
+        .mapNotNull { bathFloorOf(it.deviceName) }
+        .distinct().sorted()
+    return if (canonical.isNotEmpty()) canonical else all
+}
 
 /** Returns a view of the same rank restricted to one floor; null keeps every device. */
 fun BathRank.forFloor(floor: Int?): BathRank {
@@ -141,8 +160,12 @@ fun BathRank.forFloor(floor: Int?): BathRank {
     )
 }
 
-fun groupBathDevicesByFloor(devices: List<BathDevice>): List<BathFloorGroup> =
-    devices.groupBy { bathFloorOf(it.deviceName) }
+fun groupBathDevicesByFloor(devices: List<BathDevice>): List<BathFloorGroup> {
+    val validFloors = devices.filter { isCanonicalFloorDevice(it.deviceName) }
+        .mapNotNull { bathFloorOf(it.deviceName) }.toSet()
+    return devices.groupBy { device ->
+        bathFloorOf(device.deviceName)?.takeIf { it in validFloors }
+    }
         .map { (floor, list) ->
             BathFloorGroup(
                 floor = floor,
@@ -153,6 +176,7 @@ fun groupBathDevicesByFloor(devices: List<BathDevice>): List<BathFloorGroup> =
             )
         }
         .sortedWith(compareBy<BathFloorGroup>({ it.floor ?: Int.MAX_VALUE }, { it.label }))
+}
 
 data class BathState(
     val rooms: List<BathRoom> = emptyList(),

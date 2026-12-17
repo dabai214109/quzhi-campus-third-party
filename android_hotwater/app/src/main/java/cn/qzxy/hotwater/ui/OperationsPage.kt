@@ -299,6 +299,9 @@ private fun UseCodeModeContent(
                 color = tokens.textTertiary,
                 fontSize = 12.sp,
             )
+            if (shownRank.devices.isNotEmpty()) {
+                cn.qzxy.hotwater.ui.BathDeviceGrid(shownRank.devices, Modifier.fillMaxWidth())
+            }
         } else if (bathState?.loading == true) {
             Text("正在加载浴室状态…", color = tokens.textSecondary, fontSize = 13.sp)
         } else if (!bathState?.roomsError.isNullOrBlank()) {

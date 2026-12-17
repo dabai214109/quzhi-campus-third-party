@@ -320,10 +320,16 @@ private fun StatChip(text: String, color: androidx.compose.ui.graphics.Color) {
     }
 }
 
+/** Small 4-column device grid shared by the bath page and the home card. */
 @Composable
-private fun DeviceGrid(devices: List<BathDevice>) {
+internal fun BathDeviceGrid(devices: List<BathDevice>, modifier: Modifier = Modifier) {
+    DeviceGrid(devices, modifier)
+}
+
+@Composable
+private fun DeviceGrid(devices: List<BathDevice>, modifier: Modifier = Modifier) {
     val tokens = LocalGlassTokens.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         devices.chunked(4).forEach { row ->
             Row(
                 Modifier.fillMaxWidth(),

@@ -49,6 +49,22 @@ class BathStatusTest {
         assertEquals("7号楼-1层", rooms[1].areaName)
     }
 
+    @Test fun strayDeviceNumbersNeverInventHighFloors() {
+        val payload = JSONObject(
+            """{"success":true,"errorCode":0,"data":{"deviceList":[
+                {"deviceId":1,"deviceName":"6号","isUse":0,"rankCount":0},
+                {"deviceId":2,"deviceName":"503号","isUse":0,"rankCount":0},
+                {"deviceId":3,"deviceName":"897号","isUse":0,"rankCount":0},
+                {"deviceId":4,"deviceName":"912号","isUse":0,"rankCount":0}
+            ]}}""",
+        )
+        val rank = BathParser.parseRank(payload)
+        assertEquals(listOf(1, 5), rank.floors())
+        assertTrue(rank.floors().all { it in 1..6 })
+        val grouped = groupBathDevicesByFloor(rank.devices)
+        assertEquals(listOf("1层", "5层", "其它编号"), grouped.map { it.label })
+    }
+
     @Test fun parsesRankAndSortsByDeviceNumber() {
         val rank = BathParser.parseRank(rankPayload())
         assertEquals(listOf("6号", "201号", "401号", "481号", "503号"), rank.devices.map { it.deviceName })
@@ -63,13 +79,33 @@ class BathStatusTest {
         assertEquals(2, bathFloorOf("201号"))
         assertEquals(4, bathFloorOf("481号"))
         assertEquals(5, bathFloorOf("503号"))
+        assertEquals(6, bathFloorOf("606号"))
+        // 编号前缀本身只表示"编号/100"，真实楼层由 floors() 按标准房号(floor*100+1..9)筛选
         assertEquals(8, bathFloorOf("897号"))
+        assertEquals(9, bathFloorOf("912号"))
         assertNull(bathFloorOf("没有数字"))
 
         val groups = groupBathDevicesByFloor(BathParser.parseRank(rankPayload()).devices)
         assertEquals(listOf(1, 2, 4, 5), groups.map { it.floor })
         assertEquals(listOf("6号"), groups.first().devices.map { it.deviceName })
         assertEquals("1层", groups.first().label)
+    }
+
+    @Test fun canonicalFloorsIgnoreStrayDeviceNumbers() {
+        // 7号楼实测：897号/912号 不是 8/9 层，不能出现在楼层下拉里
+        val rank = BathParser.parseRank(rankPayload())
+        assertEquals(listOf(1, 2, 4, 5), rank.floors())
+
+        // 1号楼：761号 不是 7 层；6层有 601..606 标准房号
+        val rank1 = BathParser.parseRank(JSONObject("""{"success":true,"data":{"deviceList":[
+            {"deviceId":1,"deviceName":"6号","isUse":0},
+            {"deviceId":2,"deviceName":"201号","isUse":0},
+            {"deviceId":3,"deviceName":"401号","isUse":0},
+            {"deviceId":4,"deviceName":"501号","isUse":0},
+            {"deviceId":5,"deviceName":"601号","isUse":0},
+            {"deviceId":6,"deviceName":"761号","isUse":0}
+        ]}}"""))
+        assertEquals(listOf(1, 2, 4, 5, 6), rank1.floors())
     }
 
     @Test fun serviceFailureIsNotAnEmptyRoomList() {
